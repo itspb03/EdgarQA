@@ -56,7 +56,7 @@ The pipeline is split into four distinct, decoupled steps to ensure modularity a
 - **Approach**: Uses `BeautifulSoup` to parse raw HTML. To preserve semantic meaning, it groups paragraphs (`<p>`) under their respective headers (`<h2>`, `<h3>`, `<b>`) rather than blindly chunking by character count.
 - **Design Choices**: 
   - Implemented dynamic chunk sizing (aiming for 200-800 words). If a section is too small, it absorbs the next paragraph. If it's too large, it cleanly splits on sentence boundaries.
-  - Generates structural evaluation metrics (`eval.json`) to monitor chunking efficiency.
+- **Evaluation Framework**: Implements a dedicated `ChunkEvaluator` class that calculates structural metrics (e.g., word count distribution, heading density) and saves an `eval.json` report to monitor chunking efficiency.
 - **Limitations**: SEC filings use notoriously inconsistent HTML. Deeply nested financial tables often lose their visual columnar structure when flattened to text, making numeric reasoning on complex tables difficult for the LLM downstream.
 
 ### Step 2: QA Generation (`qa_generator.py`)
@@ -64,6 +64,7 @@ The pipeline is split into four distinct, decoupled steps to ensure modularity a
 - **Design Choices**: 
   - **Batching**: To bypass the severe API rate limits of Google's Free Tier (20 requests/day), chunks are grouped into batches of 15 per API request. 
   - Dynamic limits dynamically request more questions for exceptionally dense chunks.
+- **Evaluation Framework**: Enforces quality inline via the LLM prompt. The LLM acts as an expert financial analyst to evaluate and categorize each question by type (fact, numeric, comparison, multi-step) and difficulty (easy, medium, hard).
 - **Limitations**: Prompt injection or context drift can occasionally cause the LLM to hallucinate external knowledge not explicitly present in the chunk.
 
 ### Step 3: Verification (`verifier.py`)
@@ -71,13 +72,17 @@ The pipeline is split into four distinct, decoupled steps to ensure modularity a
 - **Design Choices**:
   - The judge is instructed to return a boolean `supported` flag, a `confidence` score (0-100), and to extract the exact `evidence` quote from the text.
   - Pairs are outright rejected if `supported == False` or `confidence < 90`.
-  - **Sentence Transformers Fallback**: After LLM verification, the pipeline uses a local, lightweight `all-MiniLM-L6-v2` model to calculate the Cosine Similarity between the generated answer and the quoted evidence. If similarity `< 0.35`, the pair is dropped. This guarantees the LLM isn't fabricating "evidence".
+- **Evaluation Framework**: 
+  - **LLM-as-a-Judge**: Employs the judge model to independently score answers, returning a boolean `supported` flag and a `confidence` score (0-100).
+  - **Sentence Transformers Fallback**: Uses a local `all-MiniLM-L6-v2` model to calculate Cosine Similarity between the generated answer and the quoted evidence. If similarity `< 0.35`, the pair is dropped to prevent fabricated "evidence".
 - **Limitations**: The local Sentence Transformer model is small (~80MB). While incredibly fast, it may occasionally struggle with complex logical entailments that require deeper semantic understanding.
 
 ### Step 4: Final Output & Deduplication (`export_to_csv.py`)
 - **Approach**: Flattens the nested JSON objects and maps the verified evidence string into the final output format.
 - **Design Choices**: 
-  - **Semantic Deduplication**: Maintains an in-memory cache of embedded questions. Every new question is compared against all previously accepted questions using `sentence-transformers`. If the similarity is `> 0.85` (e.g., "What is the revenue?" vs "State total revenue"), it is flagged as a duplicate and dropped.
+  - **In-Memory Cache**: Maintains an in-memory cache of embedded questions to perform fast local comparisons.
+- **Evaluation Framework**: 
+  - **Semantic Deduplication**: Uses `sentence-transformers` to evaluate question uniqueness. Every new question is embedded and compared against the cache. If the cosine similarity is `> 0.85` (e.g., "What is the revenue?" vs "State total revenue"), it is evaluated as a duplicate and dropped.
 - **Limitations**: The deduplication relies on an $O(N^2)$ in-memory loop. This is perfectly fine for 150 pairs but will degrade exponentially for massive datasets.
 
 ---
