@@ -3,6 +3,25 @@
 An end-to-end, highly scalable pipeline designed to parse complex SEC 10-K financial filings, autonomously generate a diverse set of Question-Answer pairs using Generative AI, rigorously verify them against ground truth evidence, and output a clean, deduplicated dataset.
 
 > **Note:** The sample outputs, heuristics, and evaluation metrics provided in this repository were built and tested using the **NVIDIA Corporation (NVDA) FY2026 10-K Annual Report** as the primary test case. The outputs can be accessed in the sample outputs folder.
+
+## Tech Stack
+
+The pipeline is built using the following core technologies:
+
+*   **Application Interface & Dashboard:**
+    *   **[Streamlit](https://streamlit.io/):** Powers the interactive web application, streaming execution logs in real time and facilitating CSV downloads.
+*   **Generative AI & LLM Orchestration:**
+    *   **[Google Gemini API](https://ai.google.dev/) (`google-genai` SDK):** Generates questions and answers (`gemini-2.5-flash`) and serves as an independent judge for verification (`gemini-3.5-flash`).
+    *   **[Pydantic](https://docs.pydantic.dev/):** Enforces structured schema outputs from the Gemini models for reliable, zero-shot QA generation.
+*   **Natural Language Processing & Embeddings:**
+    *   **[Sentence Transformers](https://www.sbert.net/):** Uses the `all-MiniLM-L6-v2` model locally to compute cosine similarity for semantic validation (cross-checking generated answers against quotes) and semantic deduplication.
+*   **Parsing & Structuring:**
+    *   **[BeautifulSoup4](https://www.crummy.com/software/BeautifulSoup/):** Parses raw HTML components of SEC 10-K filings to perform header-based chunking.
+*   **Environment & Utilities:**
+    *   **[python-dotenv](https://github.com/theofidry/django-dotenv):** For configuration and API key environment variables.
+
+---
+
 ## Setup Instructions
 
 ### 1. Installation
